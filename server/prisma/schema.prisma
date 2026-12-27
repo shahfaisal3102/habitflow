@@ -1,0 +1,330 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum ThemeMode {
+  DARK
+  LIGHT
+  SYSTEM
+}
+
+enum HabitType {
+  BOOLEAN
+  NUMERIC
+  DURATION
+}
+
+enum HabitFrequency {
+  DAILY
+  WEEKLY
+  CUSTOM
+}
+
+enum HabitStatus {
+  ACTIVE
+  ARCHIVED
+  PAUSED
+}
+
+enum GoalStatus {
+  ACTIVE
+  COMPLETED
+  PAUSED
+  CANCELLED
+}
+
+enum NotificationType {
+  REMINDER
+  ACHIEVEMENT
+  STREAK
+  SYSTEM
+}
+
+model User {
+  id                  String    @id @default(uuid()) @db.Uuid
+  email               String    @unique @db.VarChar(255)
+  passwordHash        String    @map("password_hash") @db.VarChar(255)
+  fullName            String    @map("full_name") @db.VarChar(120)
+  avatarUrl           String?   @map("avatar_url") @db.VarChar(500)
+  role                UserRole  @default(USER)
+  isActive            Boolean   @default(true) @map("is_active")
+  resetTokenHash      String?   @map("reset_token_hash") @db.VarChar(255)
+  resetTokenExpiresAt DateTime? @map("reset_token_expires_at")
+  deletedAt           DateTime? @map("deleted_at")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
+
+  refreshTokens    RefreshToken[]
+  settings         UserSetting?
+  categories       HabitCategory[]
+  habits           Habit[]
+  habitEntries     HabitEntry[]
+  goals            Goal[]
+  userAchievements UserAchievement[]
+  reminders        Reminder[]
+  notifications    Notification[]
+
+  @@index([email])
+  @@map("users")
+}
+
+model RefreshToken {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  tokenHash  String    @unique @map("token_hash") @db.VarChar(255)
+  expiresAt  DateTime  @map("expires_at")
+  revokedAt  DateTime? @map("revoked_at")
+  replacedBy String?   @map("replaced_by") @db.Uuid
+  userAgent  String?   @map("user_agent") @db.VarChar(255)
+  ipAddress  String?   @map("ip_address") @db.VarChar(64)
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("refresh_tokens")
+}
+
+model UserSetting {
+  id                   String    @id @default(uuid()) @db.Uuid
+  userId               String    @unique @map("user_id") @db.Uuid
+  theme                ThemeMode @default(DARK)
+  timezone             String    @default("UTC") @db.VarChar(64)
+  emailNotifications   Boolean   @default(true) @map("email_notifications")
+  inAppNotifications   Boolean   @default(true) @map("in_app_notifications")
+  weeklySummaryEnabled Boolean   @default(true) @map("weekly_summary_enabled")
+  weekStartsOn         Int       @default(1) @map("week_starts_on")
+  createdAt            DateTime  @default(now()) @map("created_at")
+  updatedAt            DateTime  @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_settings")
+}
+
+model HabitCategory {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String?  @map("user_id") @db.Uuid
+  name      String   @db.VarChar(80)
+  color     String   @default("#818CF8") @db.VarChar(20)
+  icon      String   @default("sparkles") @db.VarChar(50)
+  isDefault Boolean  @default(false) @map("is_default")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user   User?   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  habits Habit[]
+
+  @@unique([userId, name])
+  @@index([userId])
+  @@map("habit_categories")
+}
+
+model Habit {
+  id          String         @id @default(uuid()) @db.Uuid
+  userId      String         @map("user_id") @db.Uuid
+  categoryId  String?        @map("category_id") @db.Uuid
+  name        String         @db.VarChar(140)
+  description String?        @db.Text
+  type        HabitType      @default(BOOLEAN)
+  icon        String         @default("check") @db.VarChar(50)
+  color       String         @default("#818CF8") @db.VarChar(20)
+  frequency   HabitFrequency @default(DAILY)
+  targetValue Float          @default(1) @map("target_value")
+  unit        String         @default("times") @db.VarChar(40)
+  startDate   DateTime       @map("start_date") @db.Date
+  endDate     DateTime?      @map("end_date") @db.Date
+  status      HabitStatus    @default(ACTIVE)
+  archivedAt  DateTime?      @map("archived_at")
+  deletedAt   DateTime?      @map("deleted_at")
+  createdAt   DateTime       @default(now()) @map("created_at")
+  updatedAt   DateTime       @updatedAt @map("updated_at")
+
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category  HabitCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  schedules HabitSchedule[]
+  entries   HabitEntry[]
+  streak    HabitStreak?
+  goals     GoalHabit[]
+  reminders Reminder[]
+
+  @@index([userId, status])
+  @@index([categoryId])
+  @@map("habits")
+}
+
+model HabitSchedule {
+  id          String   @id @default(uuid()) @db.Uuid
+  habitId     String   @map("habit_id") @db.Uuid
+  daysOfWeek  Int[]    @default([0, 1, 2, 3, 4, 5, 6]) @map("days_of_week")
+  timesPerDay Int      @default(1) @map("times_per_day")
+  timeOfDay   String?  @map("time_of_day") @db.VarChar(10)
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  habit Habit @relation(fields: [habitId], references: [id], onDelete: Cascade)
+
+  @@index([habitId])
+  @@map("habit_schedules")
+}
+
+model HabitEntry {
+  id            String   @id @default(uuid()) @db.Uuid
+  habitId       String   @map("habit_id") @db.Uuid
+  userId        String   @map("user_id") @db.Uuid
+  scheduledDate DateTime @map("scheduled_date") @db.Date
+  completed     Boolean  @default(false)
+  value         Float    @default(0)
+  notes         String?  @db.Text
+  mood          Int?     @db.SmallInt
+  energy        Int?     @db.SmallInt
+  checkedInAt   DateTime @default(now()) @map("checked_in_at")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  habit Habit @relation(fields: [habitId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([habitId, scheduledDate])
+  @@index([userId, scheduledDate])
+  @@index([habitId, completed])
+  @@map("habit_entries")
+}
+
+model HabitStreak {
+  id                  String    @id @default(uuid()) @db.Uuid
+  habitId             String    @unique @map("habit_id") @db.Uuid
+  currentStreak       Int       @default(0) @map("current_streak")
+  longestStreak       Int       @default(0) @map("longest_streak")
+  lastCompletedDate   DateTime? @map("last_completed_date") @db.Date
+  dailyConsistency    Float     @default(0) @map("daily_consistency")
+  weeklyConsistency   Float     @default(0) @map("weekly_consistency")
+  recoveryCreditsUsed Int       @default(0) @map("recovery_credits_used")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
+
+  habit Habit @relation(fields: [habitId], references: [id], onDelete: Cascade)
+
+  @@map("habit_streaks")
+}
+
+model Goal {
+  id          String     @id @default(uuid()) @db.Uuid
+  userId      String     @map("user_id") @db.Uuid
+  title       String     @db.VarChar(140)
+  description String?    @db.Text
+  targetDays  Int        @default(30) @map("target_days")
+  startDate   DateTime   @map("start_date") @db.Date
+  endDate     DateTime?  @map("end_date") @db.Date
+  status      GoalStatus @default(ACTIVE)
+  createdAt   DateTime   @default(now()) @map("created_at")
+  updatedAt   DateTime   @updatedAt @map("updated_at")
+
+  user   User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  habits GoalHabit[]
+
+  @@index([userId, status])
+  @@map("goals")
+}
+
+model GoalHabit {
+  id        String   @id @default(uuid()) @db.Uuid
+  goalId    String   @map("goal_id") @db.Uuid
+  habitId   String   @map("habit_id") @db.Uuid
+  weight    Float    @default(1)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  goal  Goal  @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  habit Habit @relation(fields: [habitId], references: [id], onDelete: Cascade)
+
+  @@unique([goalId, habitId])
+  @@map("goal_habits")
+}
+
+model Achievement {
+  id          String   @id @default(uuid()) @db.Uuid
+  code        String   @unique @db.VarChar(64)
+  name        String   @db.VarChar(100)
+  description String   @db.Text
+  icon        String   @default("trophy") @db.VarChar(50)
+  badgeColor  String   @default("#818CF8") @map("badge_color") @db.VarChar(20)
+  targetValue Int      @default(1) @map("target_value")
+  category    String   @default("STREAK") @db.VarChar(40)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  userAchievements UserAchievement[]
+
+  @@map("achievements")
+}
+
+model UserAchievement {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @map("user_id") @db.Uuid
+  achievementId String   @map("achievement_id") @db.Uuid
+  progress      Int      @default(0)
+  unlockedAt    DateTime? @map("unlocked_at")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  achievement Achievement @relation(fields: [achievementId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, achievementId])
+  @@index([userId])
+  @@map("user_achievements")
+}
+
+model Reminder {
+  id              String    @id @default(uuid()) @db.Uuid
+  userId          String    @map("user_id") @db.Uuid
+  habitId         String    @map("habit_id") @db.Uuid
+  title           String    @db.VarChar(140)
+  message         String?   @db.Text
+  reminderTime    String    @map("reminder_time") @db.VarChar(5)
+  daysOfWeek      Int[]     @default([0, 1, 2, 3, 4, 5, 6]) @map("days_of_week")
+  timezone        String    @default("UTC") @db.VarChar(64)
+  isEnabled       Boolean   @default(true) @map("is_enabled")
+  lastTriggeredAt DateTime? @map("last_triggered_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  habit Habit @relation(fields: [habitId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isEnabled])
+  @@index([habitId])
+  @@map("reminders")
+}
+
+model Notification {
+  id        String           @id @default(uuid()) @db.Uuid
+  userId    String           @map("user_id") @db.Uuid
+  type      NotificationType @default(SYSTEM)
+  title     String           @db.VarChar(140)
+  message   String           @db.Text
+  isRead    Boolean          @default(false) @map("is_read")
+  readAt    DateTime?        @map("read_at")
+  metadata  Json?
+  createdAt DateTime         @default(now()) @map("created_at")
+  updatedAt DateTime         @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+  @@index([createdAt])
+  @@map("notifications")
+}

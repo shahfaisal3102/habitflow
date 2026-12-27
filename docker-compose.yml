@@ -1,0 +1,76 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: habitflow-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-habitflow}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-habitflow_secret_change_me}
+      POSTGRES_DB: ${POSTGRES_DB:-habitflow_db}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - habitflow_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-habitflow} -d ${POSTGRES_DB:-habitflow_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - habitflow-net
+
+  server:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+      target: development
+    container_name: habitflow-server
+    restart: unless-stopped
+    env_file:
+      - .env.example
+    environment:
+      NODE_ENV: development
+      PORT: 5000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-habitflow}:${POSTGRES_PASSWORD:-habitflow_secret_change_me}@postgres:5432/${POSTGRES_DB:-habitflow_db}?schema=public
+      CORS_ORIGIN: http://localhost:5173
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./server:/app
+      - /app/node_modules
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:5000/api/v1/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    networks:
+      - habitflow-net
+
+  client:
+    build:
+      context: ./client
+      dockerfile: Dockerfile
+      target: development
+    container_name: habitflow-client
+    restart: unless-stopped
+    environment:
+      VITE_API_URL: http://localhost:5000/api/v1
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./client:/app
+      - /app/node_modules
+    depends_on:
+      - server
+    networks:
+      - habitflow-net
+
+volumes:
+  habitflow_pgdata:
+
+networks:
+  habitflow-net:
+    driver: bridge
