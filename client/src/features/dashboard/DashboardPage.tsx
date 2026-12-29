@@ -109,7 +109,7 @@ export function DashboardPage() {
         {loadingSummary ? (
           <LoadingState rows={2} height={90} />
         ) : (
-          <SimpleGrid cols={{ base: 1, xs: 2, md: 3, lg: 6 }} spacing="md">
+          <SimpleGrid cols={{ base: 2, xs: 2, md: 3, lg: 6 }} spacing="md">
             <StatCard label="Total Habits" value={stats?.totalHabits ?? 0} icon={<IconChecklist size={20} />} color="indigoViolet" />
             <StatCard label="Completed Today" value={stats?.completedToday ?? 0} icon={<IconCheck size={20} />} color="teal" delay={0.04} />
             <StatCard label="Pending Today" value={stats?.pendingToday ?? 0} icon={<IconClock size={20} />} color="yellow" delay={0.08} />

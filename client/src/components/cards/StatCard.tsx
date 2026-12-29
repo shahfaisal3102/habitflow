@@ -20,10 +20,10 @@ export function StatCard({
   delay = 0,
 }: StatCardProps) {
   return (
-    <GlassCard hoverable delay={delay} p="md">
+    <GlassCard hoverable delay={delay} p="md" h={100}>
       <Group justify="space-between" align="flex-start" wrap="nowrap">
         <div>
-          <Text size="xs" c="dimmed" fw={600} tt="uppercase">
+          <Text size="12px" c="dimmed" fw={600} tt="uppercase">
             {label}
           </Text>
           <Text fw={800} size="xl" mt={4}>
